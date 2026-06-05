@@ -28,3 +28,39 @@ spark-submit wordcount.py
 spark-submit kmeans.py
 ```
 
+## Redis integration
+
+В этой версии данные передаются через Redis:
+ - `wordcount.py` выгружает строки из `input.txt` в Redis List и загружает их из Redis для подсчёта.
+ - `kmeans.py` выгружает выбранные признаки из CSV в Redis List и загружает их из Redis для обучения.
+ - Результаты работы сохраняются обратно в Redis: hash для `wordcount`, list JSON-объектов для `kmeans`.
+
+### Протокол взаимодействия
+
+	- `source:<model_name>:meta` — метаданные источника данных, включая `type`, `path`, `status`.
+	- `source:<model_name>:lines` — Redis List строк для `wordcount`.
+	- `source:<model_name>:rows` — Redis List JSON-объектов признаков для `kmeans`.
+	- `result:<model_name>:hash` — Redis Hash с результатами подсчёта слов.
+	- `result:<model_name>:list` — Redis List JSON-объектов с центрами кластеров и метрикой силуэта.
+
+## Docker / Docker Compose
+
+1. Запустить контейнеры Redis и приложение:
+
+```bash
+docker compose up -d
+```
+
+2. Перейти в контейнер приложения:
+
+```bash
+docker exec -it big_data_app bash
+```
+
+3. Запустить модель внутри контейнера:
+
+```bash
+spark-submit wordcount.py
+spark-submit kmeans.py
+```
+

@@ -3,20 +3,33 @@ from pyspark.ml.feature import VectorAssembler, StandardScaler
 from pyspark.ml.clustering import KMeans
 from pyspark.ml.evaluation import ClusteringEvaluator
 
+from redis_data_source import export_csv_source, load_csv_source, save_results_list, set_status
+
+source_name = "kmeans"
+csv_path = "en.openfoodfacts.org.products.csv"
+export_csv_source(
+    source_name,
+    csv_path,
+    separator="\t",
+    header=True,
+    selected_columns=[
+        "energy-kcal_100g",
+        "fat_100g",
+        "carbohydrates_100g",
+        "sugars_100g",
+        "proteins_100g",
+        "salt_100g",
+    ],
+)
+set_status(source_name, "running")
 
 spark = SparkSession.builder \
     .appName("OpenFoodFacts-KMeans") \
     .master("local[*]") \
     .getOrCreate()
 
-
-df = spark.read.csv(
-    "en.openfoodfacts.org.products.csv",
-    sep="\t",
-    header=True,
-    inferSchema=True
-)
-
+rows = load_csv_source(source_name)
+df = spark.createDataFrame(rows)
 
 features = [
     "energy-kcal_100g",
@@ -44,14 +57,12 @@ df = df.sample(fraction=0.02, seed=42)
 
 print("Final dataset size:", df.count())
 
-
 assembler = VectorAssembler(
     inputCols=features,
     outputCol="features"
 )
 
 df_vec = assembler.transform(df)
-
 
 scaler = StandardScaler(
     inputCol="features",
@@ -71,24 +82,27 @@ kmeans = KMeans(
 
 model = kmeans.fit(df_scaled)
 
-
 predictions = model.transform(df_scaled)
 
 predictions.select("prediction").show(10)
-
 
 print("\nCluster centers:")
 for i, c in enumerate(model.clusterCenters()):
     print(f"Cluster {i}: {c}")
 
+output = [
+    {
+        "cluster": i,
+        "center": [float(val) for val in center],
+    }
+    for i, center in enumerate(model.clusterCenters())
+]
 
-evaluator = ClusteringEvaluator(
-    featuresCol="scaledFeatures"
-)
+silhouette = ClusteringEvaluator(featuresCol="scaledFeatures").evaluate(predictions)
+output.append({"silhouette": float(silhouette)})
 
-silhouette = evaluator.evaluate(predictions)
+save_results_list(source_name, output)
 
 print("\nSilhouette score:", silhouette)
-
 
 spark.stop()
