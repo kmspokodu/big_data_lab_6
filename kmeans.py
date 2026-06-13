@@ -2,7 +2,7 @@ from pyspark.sql import SparkSession
 from pyspark.ml.feature import VectorAssembler, StandardScaler
 from pyspark.ml.clustering import KMeans
 from pyspark.ml.evaluation import ClusteringEvaluator
-
+import yaml
 from redis_data_source import export_csv_source, load_csv_source, save_results_list, set_status
 
 source_name = "kmeans"
@@ -23,14 +23,20 @@ export_csv_source(
 )
 set_status(source_name, "running")
 
+with open("spark_config.yaml", "r") as f:
+    config = yaml.safe_load(f)
+
 spark = SparkSession.builder \
-    .appName("OpenFoodFacts-KMeans") \
+    .appName(config["spark"]["app"]["name"]) \
+    .config("spark.executor.memory", config["spark"]["executor"]["memory"]) \
+    .config("spark.executor.cores", config["spark"]["executor"]["cores"]) \
     .master("local[*]") \
     .getOrCreate()
 
 rows = load_csv_source(source_name)
 df = spark.createDataFrame(rows)
 
+# Выбираю только числовые признаки для корректной кластеризации
 features = [
     "energy-kcal_100g",
     "fat_100g",
